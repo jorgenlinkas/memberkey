@@ -5,11 +5,13 @@
 
 Custom integration that securely exposes selected Home Assistant `lock.*` entities to [MemberKey](https://memberkey.no) membership unlocks.
 
-Members unlock in the MemberKey app → MemberKey cloud sends an **HMAC-signed** webhook → this integration calls `lock.unlock` / `lock.lock` for allowlisted entities only.
+Members unlock in the MemberKey app → MemberKey queues a command → **this integration polls outbound** (`GET /api/ha/bridge`) and calls `lock.unlock` / `lock.lock` for allowlisted entities only.
+
+**No Nabu Casa, tunnel, or public Home Assistant URL is required.** HA only needs outbound internet to `memberkey.no`.
 
 Marketplace / HACS blurb: see [HACS_MARKETPLACE.md](./HACS_MARKETPLACE.md).
 
-## Auth model
+## Auth model (v1.1+)
 
 1. In **MemberKey Admin → Dørlås**, choose Home Assistant and create a **short-lived pairing code** (128-bit, 10 minutes, shown once).
 2. In Home Assistant, add the **MemberKey** integration and enter:
@@ -17,84 +19,51 @@ Marketplace / HACS blurb: see [HACS_MARKETPLACE.md](./HACS_MARKETPLACE.md).
    - Organization slug
    - Pairing code
 3. Select which `lock.*` entities MemberKey may control.
-4. The integration creates a local webhook + secret and calls `POST /api/ha/pair` on MemberKey.
-5. Later unlocks use HMAC-SHA256 over `timestamp.nonce.body` (`X-MemberKey-Signature`, `X-MemberKey-Timestamp`, `X-MemberKey-Nonce`).
-6. Replays are rejected: timestamp must be within ±2 minutes **and** each nonce is consumed once.
+4. The integration calls `POST /api/ha/pair` with `mode: "outbound"` and stores a **bridge token** (shown once from the cloud).
+5. A background task polls `GET /api/ha/bridge` with `Authorization: Bearer <token>` and reports results via `POST`.
 
-Webhook URLs registered in MemberKey must be **`https://…/api/webhook/<id>`** on a public host (no localhost / private IPs).
+**Secrets are never written to logs.** Long-lived Home Assistant tokens are **not** required.
 
-**Secrets are never written to logs.** Long-lived Home Assistant tokens are **not** required for the recommended path.
+Legacy installs that paired with a public webhook (≤1.0.x) keep working until you re-pair.
 
 ## Requirements
 
 - Home Assistant 2024.8+
-- Home Assistant reachable from the internet over **HTTPS** (Nabu Casa, Cloudflare Tunnel, …)
+- Outbound internet from Home Assistant to MemberKey (no inbound ports)
 - At least one `lock.*` entity
-- MemberKey cloud with the secure pairing API (`POST /api/ha/pair`) deployed
+- MemberKey cloud with outbound pairing (`POST /api/ha/pair` + `GET/POST /api/ha/bridge`)
 
 ## Install with HACS
-
-**One click (opens your Home Assistant / HACS):**
-
-[![Open your Home Assistant instance and open a repository inside the Home Assistant Community Store.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=jorgenlinkas&repository=memberkey&category=integration)
-
-Or manually:
 
 1. HACS → Integrations → ⋮ → **Custom repositories**
 2. Repository URL: `https://github.com/jorgenlinkas/memberkey`
 3. Category: **Integration**
-4. Download **MemberKey**, then restart Home Assistant
+4. Download **MemberKey** (≥1.1.0), then restart Home Assistant
 5. Settings → Devices & services → Add integration → **MemberKey**
 
-## Manual install
-
-1. Copy `custom_components/memberkey` into your HA `config/custom_components/` folder
-2. Restart Home Assistant
-3. Add the **MemberKey** integration from the UI
-
-## Pairing with MemberKey Admin
+## Pairing
 
 1. MemberKey Admin → **Dørlås** → provider **Home Assistant** → **Lag paringskode**
-2. Copy the code (Norwegian Admin UI)
-3. Complete the Home Assistant config flow (English core strings; Norwegian translations included)
-4. In MemberKey, confirm the door entity and run **Test åpning** / **Test låsing**
+2. Complete the Home Assistant config flow
+3. In MemberKey, confirm the door entity and run **Test åpning** / **Test låsing**
+4. Admin shows whether the plugin is online (last poll)
 
 ## Permissions / scope
 
 - Only selected `lock.*` entities can be controlled
-- Invalid signatures and replayed nonces are rejected (`401`)
-- Non-allowlisted entities are rejected (`403`)
+- Bridge bearer token is hashed at rest in MemberKey
 - Pairing endpoint is rate-limited; codes are high-entropy and hashed at rest
 
 ## Troubleshooting
 
-### «Kunne ikke nå MemberKey-skyen» / Could not reach MemberKey cloud
+### Could not reach MemberKey cloud
 
-This abort means Home Assistant could not complete the HTTP call to MemberKey (DNS/TLS/timeout/egress), **or** older plugin versions (≤1.0.1) also showed it for any non-401/403 response — including when MemberKey rejected a non-public HA webhook URL with HTTP 400.
+Home Assistant could not complete the HTTP call to MemberKey (DNS/TLS/timeout/egress). Check that HA has internet and that the MemberKey URL is `https://memberkey.no`.
 
-**What to enter in the config flow**
+### Plugin not online / unlock says plugin is offline
 
-| Field | Value |
-| --- | --- |
-| MemberKey URL | `https://memberkey.no` (default) |
-| Organization slug | Venue slug from the MemberKey URL path (e.g. `linkas-lab`) |
-| Pairing code | Fresh code from Admin → Dørlås (10 min TTL) |
-
-**Checklist**
-
-1. Confirm pairing API is live: `POST https://memberkey.no/api/ha/pair` should not 404 (401/400 with JSON `error` is fine).
-2. Home Assistant **Internet** URL must be public **HTTPS** (Nabu Casa / tunnel). Local `http://…`, `*.local`, and private IPs are rejected — MemberKey must call back into HA.
-3. Create a **new** pairing code if the previous one expired or was used.
-4. Upgrade this integration to **1.0.2+** so webhook/local-URL failures show as *invalid webhook URL* instead of “could not reach cloud”.
-
-CORS does not apply: pairing is server-side from the HA host.
-
-## Development
-
-```bash
-PYTHONPATH=. python3 -m unittest discover -s tests -v
-```
+The integration must be loaded and polling. Re-pair if the bridge token was rotated. Check HA logs for `MemberKey outbound poll`.
 
 ## License
 
-MIT
+MIT — see [LICENSE](./LICENSE).

@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Koble til MemberKey",
-        "description": "Lag en paringskode i MemberKey Admin → Dørlås, og lim den inn her. Bruk https://memberkey.no. Home Assistant må ha offentlig https-adresse (Innstillinger → System → Nettverk / Nabu Casa).",
+        "description": "Lag en paringskode i MemberKey Admin → Dørlås, og lim den inn her. Bruk https://memberkey.no. Home Assistant trenger bare utgående internett — ingen Nabu Casa eller offentlig adresse.",
         "data": {
           "memberkey_url": "MemberKey-adresse",
           "org_slug": "Organisasjons-slug",
@@ -37,7 +37,6 @@
       "already_configured": "Denne MemberKey-organisasjonen er allerede satt opp",
       "cannot_connect": "Kunne ikke nå MemberKey-skyen ({detail}). Sjekk https://memberkey.no og at Home Assistant har internettilgang.",
       "invalid_code": "Ugyldig eller utløpt paringskode. Lag en ny kode i MemberKey Admin → Dørlås.",
-      "invalid_webhook_url": "Home Assistant er ikke nåbar fra internett med HTTPS ({detail}). Sett Innstillinger → System → Nettverk til Nabu Casa eller tunnel-URL, og prøv igjen.",
       "rate_limited": "For mange paringsforsøk. Vent ca. 15 minutter og prøv igjen.",
       "pairing_rejected": "MemberKey avviste paringen ({detail})."
     }

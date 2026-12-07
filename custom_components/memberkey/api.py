@@ -1,19 +1,17 @@
-"""MemberKey cloud API client for secure pairing."""
+"""MemberKey cloud API client for secure pairing and outbound bridge."""
 
 from __future__ import annotations
 
 import logging
-import re
 from typing import Any
 from urllib.parse import urlparse
 
 from aiohttp import ClientError, ClientSession, ClientTimeout
 
-from .const import DEFAULT_MEMBERKEY_URL
+from .const import DEFAULT_MEMBERKEY_URL, TRANSPORT_OUTBOUND
 
 _LOGGER = logging.getLogger(__name__)
 _TIMEOUT = ClientTimeout(total=20)
-_WEBHOOK_PATH_RE = re.compile(r"^/api/webhook/[A-Za-z0-9_-]+$")
 
 
 class MemberKeyApiError(Exception):
@@ -41,63 +39,6 @@ def normalize_memberkey_url(raw: str) -> str:
     return value.rstrip("/")
 
 
-def validate_public_webhook_url(webhook_url: str) -> None:
-    """Ensure the HA webhook URL is something MemberKey cloud can call.
-
-    Raises MemberKeyApiError with status=400 when the URL would be rejected
-    by MemberKey (http, private host, wrong path).
-    """
-    try:
-        url = urlparse(webhook_url.strip())
-    except ValueError as err:
-        raise MemberKeyApiError(
-            "Home Assistant webhook URL is invalid. Set a public HTTPS address "
-            "under Settings → System → Network.",
-            status=400,
-        ) from err
-
-    if url.scheme != "https":
-        raise MemberKeyApiError(
-            "Home Assistant must have a public https:// URL "
-            "(Nabu Casa or tunnel). Local http:// addresses cannot be reached "
-            "by MemberKey cloud.",
-            status=400,
-        )
-
-    path = (url.path or "").rstrip("/") or "/"
-    if not _WEBHOOK_PATH_RE.match(path):
-        raise MemberKeyApiError(
-            "Home Assistant webhook path looks wrong. Expected /api/webhook/<id>.",
-            status=400,
-        )
-
-    host = (url.hostname or "").lower()
-    if not host or host in {"localhost", "127.0.0.1", "0.0.0.0"} or host.endswith(".local"):
-        raise MemberKeyApiError(
-            "Home Assistant external URL points at a local address. "
-            "Set Settings → System → Network → Internet to your Nabu Casa "
-            "or tunnel URL (https://…).",
-            status=400,
-        )
-    if re.fullmatch(r"\d+\.\d+\.\d+\.\d+", host):
-        # Same private ranges MemberKey rejects server-side.
-        parts = [int(p) for p in host.split(".")]
-        a, b = parts[0], parts[1]
-        private = (
-            a == 10
-            or a == 127
-            or (a == 192 and b == 168)
-            or (a == 172 and 16 <= b <= 31)
-            or (a == 169 and b == 254)
-        )
-        if private:
-            raise MemberKeyApiError(
-                "Home Assistant external URL is a private IP. MemberKey cannot "
-                "reach it. Use Nabu Casa or a public HTTPS tunnel.",
-                status=400,
-            )
-
-
 def pair_error_reason(err: MemberKeyApiError) -> str:
     """Map an API error to a config-flow abort/error key."""
     if err.status in {401, 403}:
@@ -105,7 +46,7 @@ def pair_error_reason(err: MemberKeyApiError) -> str:
     if err.status == 429:
         return "rate_limited"
     if err.status == 400:
-        return "invalid_webhook_url"
+        return "pairing_rejected"
     if err.status is None:
         return "cannot_connect"
     return "pairing_rejected"
@@ -117,20 +58,17 @@ async def pair_with_memberkey(
     memberkey_url: str,
     org_slug: str,
     code: str,
-    webhook_url: str,
-    webhook_secret: str,
     locks: list[dict[str, str]],
     ha_instance_name: str | None = None,
+    mode: str = TRANSPORT_OUTBOUND,
 ) -> dict[str, Any]:
-    """Redeem a short-lived pairing code and register this HA webhook."""
+    """Redeem a pairing code. Default mode is outbound (no public HA URL)."""
     base = normalize_memberkey_url(memberkey_url)
-    validate_public_webhook_url(webhook_url)
     url = f"{base}/api/ha/pair"
     payload = {
         "orgSlug": org_slug.strip().lower(),
         "code": code.strip(),
-        "webhookUrl": webhook_url,
-        "webhookSecret": webhook_secret,
+        "mode": mode,
         "locks": locks,
         "haInstanceName": ha_instance_name or "Home Assistant",
     }

@@ -1,4 +1,4 @@
-"""MemberKey Home Assistant integration — signed webhook bridge for lock.* entities."""
+"""MemberKey Home Assistant integration — outbound poll bridge (and legacy webhook)."""
 
 from __future__ import annotations
 
@@ -8,10 +8,13 @@ from typing import TYPE_CHECKING, Any
 from .const import (
     CONF_ALLOWED_ENTITY_IDS,
     CONF_BRIDGE_ID,
+    CONF_BRIDGE_TOKEN,
     CONF_ORG_SLUG,
+    CONF_TRANSPORT,
     CONF_WEBHOOK_ID,
     CONF_WEBHOOK_SECRET,
     DOMAIN,
+    TRANSPORT_OUTBOUND,
 )
 
 if TYPE_CHECKING:
@@ -19,6 +22,7 @@ if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
 
 _LOGGER = logging.getLogger(__name__)
+_POLL_TASK = "poll_task"
 
 
 async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
@@ -29,10 +33,35 @@ async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Set up MemberKey from a config entry."""
+    hass.data.setdefault(DOMAIN, {})
+    transport = entry.data.get(CONF_TRANSPORT)
+    bridge_token = entry.data.get(CONF_BRIDGE_TOKEN)
+
+    if transport == TRANSPORT_OUTBOUND or (isinstance(bridge_token, str) and bridge_token):
+        from .bridge import async_poll_loop
+
+        task = hass.async_create_background_task(
+            async_poll_loop(hass, entry.entry_id),
+            name=f"memberkey_poll_{entry.entry_id}",
+        )
+        hass.data[DOMAIN][entry.entry_id] = {_POLL_TASK: task}
+        entry.async_on_unload(entry.add_update_listener(_async_update_listener))
+        _LOGGER.info(
+            "MemberKey outbound bridge ready for org=%s locks=%s",
+            entry.data.get(CONF_ORG_SLUG),
+            len(
+                entry.options.get(
+                    CONF_ALLOWED_ENTITY_IDS,
+                    entry.data.get(CONF_ALLOWED_ENTITY_IDS, []),
+                )
+            ),
+        )
+        return True
+
+    # Legacy webhook path (plugin ≤1.0.x)
     from .webhook import async_register_webhook
 
     webhook_id: str = entry.data[CONF_WEBHOOK_ID]
-    hass.data.setdefault(DOMAIN, {})
     hass.data[DOMAIN][webhook_id] = {
         CONF_WEBHOOK_SECRET: entry.data[CONF_WEBHOOK_SECRET],
         CONF_ALLOWED_ENTITY_IDS: entry.options.get(
@@ -43,9 +72,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         CONF_ORG_SLUG: entry.data.get(CONF_ORG_SLUG),
     }
     async_register_webhook(hass, webhook_id)
-    entry.async_on_unload(entry.add_update_listener(_async_update_listener))
+    entry.async_on_unload(entry.add_update_listener(_async_update_listener_legacy))
     _LOGGER.info(
-        "MemberKey bridge ready for org=%s locks=%s",
+        "MemberKey webhook bridge ready for org=%s locks=%s",
         entry.data.get(CONF_ORG_SLUG),
         len(hass.data[DOMAIN][webhook_id][CONF_ALLOWED_ENTITY_IDS]),
     )
@@ -54,16 +83,33 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Unload a config entry."""
-    from .webhook import async_unregister_webhook
+    data = hass.data.get(DOMAIN, {})
+    stored = data.pop(entry.entry_id, None)
+    if stored and _POLL_TASK in stored:
+        task = stored[_POLL_TASK]
+        task.cancel()
+        try:
+            await task
+        except Exception:  # noqa: BLE001
+            pass
+        return True
 
-    webhook_id: str = entry.data[CONF_WEBHOOK_ID]
-    async_unregister_webhook(hass, webhook_id)
-    hass.data.get(DOMAIN, {}).pop(webhook_id, None)
+    if CONF_WEBHOOK_ID in entry.data:
+        from .webhook import async_unregister_webhook
+
+        webhook_id: str = entry.data[CONF_WEBHOOK_ID]
+        async_unregister_webhook(hass, webhook_id)
+        data.pop(webhook_id, None)
     return True
 
 
 async def _async_update_listener(hass: HomeAssistant, entry: ConfigEntry) -> None:
-    """Handle options updates by refreshing in-memory allowlist."""
+    """Options updates are read on the next poll cycle."""
+    _LOGGER.debug("MemberKey options updated for %s", entry.entry_id)
+
+
+async def _async_update_listener_legacy(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Handle options updates by refreshing in-memory allowlist (webhook path)."""
     webhook_id: str = entry.data[CONF_WEBHOOK_ID]
     if webhook_id not in hass.data.get(DOMAIN, {}):
         return

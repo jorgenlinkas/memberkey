@@ -10,8 +10,13 @@ CONF_PAIRING_CODE = "pairing_code"
 CONF_WEBHOOK_ID = "webhook_id"
 CONF_WEBHOOK_SECRET = "webhook_secret"
 CONF_BRIDGE_ID = "bridge_id"
+CONF_BRIDGE_TOKEN = "bridge_token"
+CONF_TRANSPORT = "transport"
 CONF_ALLOWED_ENTITY_IDS = "allowed_entity_ids"
 CONF_DEFAULT_ENTITY_ID = "default_entity_id"
+
+TRANSPORT_OUTBOUND = "outbound"
+TRANSPORT_WEBHOOK = "webhook"
 
 DEFAULT_MEMBERKEY_URL = "https://memberkey.no"
 

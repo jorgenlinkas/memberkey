@@ -1,14 +1,12 @@
-"""Config flow for MemberKey — pairing code + lock allowlist."""
+"""Config flow for MemberKey — pairing code + lock allowlist (outbound poll)."""
 
 from __future__ import annotations
 
 import logging
-import secrets
 from typing import Any
 
 import voluptuous as vol
 from homeassistant import config_entries
-from homeassistant.components import webhook
 from homeassistant.core import callback
 from homeassistant.data_entry_flow import FlowResult
 from homeassistant.helpers import selector
@@ -23,14 +21,15 @@ from .api import (
 from .const import (
     CONF_ALLOWED_ENTITY_IDS,
     CONF_BRIDGE_ID,
+    CONF_BRIDGE_TOKEN,
     CONF_DEFAULT_ENTITY_ID,
     CONF_MEMBERKEY_URL,
     CONF_ORG_SLUG,
     CONF_PAIRING_CODE,
-    CONF_WEBHOOK_ID,
-    CONF_WEBHOOK_SECRET,
+    CONF_TRANSPORT,
     DEFAULT_MEMBERKEY_URL,
     DOMAIN,
+    TRANSPORT_OUTBOUND,
 )
 from .security import is_lock_entity
 
@@ -53,7 +52,7 @@ def _locks_payload(entity_ids: list[str], hass) -> list[dict[str, str]]:
 class MemberKeyConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     """Handle a config flow for MemberKey."""
 
-    VERSION = 1
+    VERSION = 2
 
     def __init__(self) -> None:
         self._memberkey_url = DEFAULT_MEMBERKEY_URL
@@ -118,10 +117,7 @@ class MemberKeyConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         return self.async_show_form(step_id="locks", data_schema=schema, errors=errors)
 
     async def _async_finish_pairing(self) -> FlowResult:
-        """Create webhook credentials and redeem the pairing code."""
-        webhook_id = webhook.async_generate_id()
-        webhook_secret = secrets.token_hex(32)
-        webhook_url = webhook.async_generate_url(self.hass, webhook_id)
+        """Redeem pairing code for outbound bridge (no public HA URL)."""
         session = async_get_clientsession(self.hass)
         locks = _locks_payload(self._entity_ids, self.hass)
 
@@ -131,10 +127,9 @@ class MemberKeyConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 memberkey_url=self._memberkey_url,
                 org_slug=self._org_slug,
                 code=self._pairing_code,
-                webhook_url=webhook_url,
-                webhook_secret=webhook_secret,
                 locks=locks,
                 ha_instance_name=self.hass.config.location_name,
+                mode=TRANSPORT_OUTBOUND,
             )
         except MemberKeyApiError as err:
             reason = pair_error_reason(err)
@@ -150,18 +145,21 @@ class MemberKeyConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             )
 
         bridge_id = result.get("bridgeId") if isinstance(result.get("bridgeId"), str) else None
-        returned_secret = result.get("webhookSecret")
-        if isinstance(returned_secret, str) and len(returned_secret) >= 32:
-            webhook_secret = returned_secret
+        bridge_token = result.get("bridgeToken")
+        if not isinstance(bridge_token, str) or not bridge_token:
+            return self.async_abort(
+                reason="pairing_rejected",
+                description_placeholders={"detail": "Missing bridgeToken from MemberKey"},
+            )
 
         return self.async_create_entry(
             title=f"MemberKey ({self._org_slug})",
             data={
                 CONF_MEMBERKEY_URL: self._memberkey_url,
                 CONF_ORG_SLUG: self._org_slug,
-                CONF_WEBHOOK_ID: webhook_id,
-                CONF_WEBHOOK_SECRET: webhook_secret,
+                CONF_TRANSPORT: TRANSPORT_OUTBOUND,
                 CONF_BRIDGE_ID: bridge_id,
+                CONF_BRIDGE_TOKEN: bridge_token,
                 CONF_ALLOWED_ENTITY_IDS: self._entity_ids,
                 CONF_DEFAULT_ENTITY_ID: self._entity_ids[0],
             },
