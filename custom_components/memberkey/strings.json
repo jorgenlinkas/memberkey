@@ -1,0 +1,59 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connect MemberKey",
+        "description": "Create a pairing code in MemberKey Admin → Door lock, then enter it here. Prefer https://www.memberkey.no in production.",
+        "data": {
+          "memberkey_url": "MemberKey URL",
+          "org_slug": "Organization slug",
+          "pairing_code": "Pairing code"
+        },
+        "data_description": {
+          "memberkey_url": "Cloud base URL, for example https://www.memberkey.no",
+          "org_slug": "The venue slug from the MemberKey URL path",
+          "pairing_code": "Short-lived code from MemberKey Admin (expires in 10 minutes)"
+        }
+      },
+      "locks": {
+        "title": "Select locks",
+        "description": "Choose which Home Assistant lock entities MemberKey may unlock or lock.",
+        "data": {
+          "allowed_entity_ids": "Lock entities"
+        },
+        "data_description": {
+          "allowed_entity_ids": "Only selected lock.* entities are allowlisted for MemberKey"
+        }
+      }
+    },
+    "error": {
+      "invalid_url": "Invalid MemberKey URL. Use https://…",
+      "missing_fields": "Organization slug and pairing code are required",
+      "no_locks": "Select at least one lock entity",
+      "cannot_connect": "Could not reach MemberKey",
+      "invalid_code": "Invalid or expired pairing code"
+    },
+    "abort": {
+      "already_configured": "This MemberKey organization is already configured",
+      "cannot_connect": "Could not reach MemberKey cloud",
+      "invalid_code": "Invalid or expired pairing code"
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "MemberKey locks",
+        "description": "Update which lock entities MemberKey may control.",
+        "data": {
+          "allowed_entity_ids": "Lock entities"
+        },
+        "data_description": {
+          "allowed_entity_ids": "Only selected lock.* entities stay allowlisted"
+        }
+      }
+    },
+    "error": {
+      "no_locks": "Select at least one lock entity"
+    }
+  }
+}

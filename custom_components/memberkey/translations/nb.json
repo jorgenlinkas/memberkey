@@ -1,0 +1,59 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Koble til MemberKey",
+        "description": "Lag en paringskode i MemberKey Admin → Dørlås, og lim den inn her. Bruk https://www.memberkey.no i produksjon.",
+        "data": {
+          "memberkey_url": "MemberKey-adresse",
+          "org_slug": "Organisasjons-slug",
+          "pairing_code": "Paringskode"
+        },
+        "data_description": {
+          "memberkey_url": "Sky-adresse, for eksempel https://www.memberkey.no",
+          "org_slug": "Slug fra MemberKey-nettadressen til lokalet",
+          "pairing_code": "Korttidskode fra MemberKey Admin (utløper etter 10 minutter)"
+        }
+      },
+      "locks": {
+        "title": "Velg låser",
+        "description": "Velg hvilke Home Assistant-låser MemberKey kan åpne eller låse.",
+        "data": {
+          "allowed_entity_ids": "Lås-entiteter"
+        },
+        "data_description": {
+          "allowed_entity_ids": "Bare valgte lock.*-entiteter tillates for MemberKey"
+        }
+      }
+    },
+    "error": {
+      "invalid_url": "Ugyldig MemberKey-adresse. Bruk https://…",
+      "missing_fields": "Organisasjons-slug og paringskode er påkrevd",
+      "no_locks": "Velg minst én lås",
+      "cannot_connect": "Kunne ikke nå MemberKey",
+      "invalid_code": "Ugyldig eller utløpt paringskode"
+    },
+    "abort": {
+      "already_configured": "Denne MemberKey-organisasjonen er allerede satt opp",
+      "cannot_connect": "Kunne ikke nå MemberKey-skyen",
+      "invalid_code": "Ugyldig eller utløpt paringskode"
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "MemberKey-låser",
+        "description": "Oppdater hvilke låser MemberKey kan styre.",
+        "data": {
+          "allowed_entity_ids": "Lås-entiteter"
+        },
+        "data_description": {
+          "allowed_entity_ids": "Bare valgte lock.*-entiteter forblir tillatt"
+        }
+      }
+    },
+    "error": {
+      "no_locks": "Velg minst én lås"
+    }
+  }
+}
