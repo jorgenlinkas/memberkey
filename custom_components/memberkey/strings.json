@@ -3,14 +3,14 @@
     "step": {
       "user": {
         "title": "Connect MemberKey",
-        "description": "Create a pairing code in MemberKey Admin → Door lock, then enter it here. Use https://www.memberkey.no. Home Assistant must have a public HTTPS URL (Settings → System → Network / Nabu Casa).",
+        "description": "Create a pairing code in MemberKey Admin → Door lock, then enter it here. Use https://memberkey.no. Home Assistant must have a public HTTPS URL (Settings → System → Network / Nabu Casa).",
         "data": {
           "memberkey_url": "MemberKey URL",
           "org_slug": "Organization slug",
           "pairing_code": "Pairing code"
         },
         "data_description": {
-          "memberkey_url": "Cloud base URL, for example https://www.memberkey.no",
+          "memberkey_url": "Cloud base URL, for example https://memberkey.no",
           "org_slug": "The venue slug from the MemberKey URL path (e.g. linkas-lab)",
           "pairing_code": "Short-lived code from MemberKey Admin (expires in 10 minutes)"
         }
@@ -35,7 +35,7 @@
     },
     "abort": {
       "already_configured": "This MemberKey organization is already configured",
-      "cannot_connect": "Could not reach MemberKey cloud ({detail}). Check https://www.memberkey.no and that Home Assistant has internet access.",
+      "cannot_connect": "Could not reach MemberKey cloud ({detail}). Check https://memberkey.no and that Home Assistant has internet access.",
       "invalid_code": "Invalid or expired pairing code. Create a new code in MemberKey Admin → Door lock.",
       "invalid_webhook_url": "Home Assistant is not reachable from the internet with HTTPS ({detail}). Set Settings → System → Network to your Nabu Casa or tunnel URL, then try again.",
       "rate_limited": "Too many pairing attempts. Wait about 15 minutes and try again.",

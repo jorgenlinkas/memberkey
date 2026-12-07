@@ -3,7 +3,7 @@
 [![hacs_badge](https://img.shields.io/badge/HACS-Custom-41BDF5.svg?style=for-the-badge)](https://github.com/hacs/integration)
 [![Open your Home Assistant instance and open a repository inside the Home Assistant Community Store.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=jorgenlinkas&repository=memberkey&category=integration)
 
-Custom integration that securely exposes selected Home Assistant `lock.*` entities to [MemberKey](https://www.memberkey.no) membership unlocks.
+Custom integration that securely exposes selected Home Assistant `lock.*` entities to [MemberKey](https://memberkey.no) membership unlocks.
 
 Members unlock in the MemberKey app → MemberKey cloud sends an **HMAC-signed** webhook → this integration calls `lock.unlock` / `lock.lock` for allowlisted entities only.
 
@@ -13,7 +13,7 @@ Marketplace / HACS blurb: see [HACS_MARKETPLACE.md](./HACS_MARKETPLACE.md).
 
 1. In **MemberKey Admin → Dørlås**, choose Home Assistant and create a **short-lived pairing code** (128-bit, 10 minutes, shown once).
 2. In Home Assistant, add the **MemberKey** integration and enter:
-   - MemberKey URL (`https://www.memberkey.no`)
+   - MemberKey URL (`https://memberkey.no`)
    - Organization slug
    - Pairing code
 3. Select which `lock.*` entities MemberKey may control.
@@ -76,13 +76,13 @@ This abort means Home Assistant could not complete the HTTP call to MemberKey (D
 
 | Field | Value |
 | --- | --- |
-| MemberKey URL | `https://www.memberkey.no` (default) |
+| MemberKey URL | `https://memberkey.no` (default) |
 | Organization slug | Venue slug from the MemberKey URL path (e.g. `linkas-lab`) |
 | Pairing code | Fresh code from Admin → Dørlås (10 min TTL) |
 
 **Checklist**
 
-1. Confirm pairing API is live: `POST https://www.memberkey.no/api/ha/pair` should not 404 (401/400 with JSON `error` is fine).
+1. Confirm pairing API is live: `POST https://memberkey.no/api/ha/pair` should not 404 (401/400 with JSON `error` is fine).
 2. Home Assistant **Internet** URL must be public **HTTPS** (Nabu Casa / tunnel). Local `http://…`, `*.local`, and private IPs are rejected — MemberKey must call back into HA.
 3. Create a **new** pairing code if the previous one expired or was used.
 4. Upgrade this integration to **1.0.2+** so webhook/local-URL failures show as *invalid webhook URL* instead of “could not reach cloud”.

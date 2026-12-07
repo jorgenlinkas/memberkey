@@ -16,11 +16,11 @@ class ApiHelperTests(unittest.TestCase):
     def test_normalize_url_defaults_and_https(self) -> None:
         self.assertEqual(
             normalize_memberkey_url(""),
-            "https://www.memberkey.no",
+            "https://memberkey.no",
         )
         self.assertEqual(
             normalize_memberkey_url("www.memberkey.no"),
-            "https://www.memberkey.no",
+            "https://memberkey.no",
         )
         with self.assertRaises(MemberKeyApiError):
             normalize_memberkey_url("http://memberkey.no")

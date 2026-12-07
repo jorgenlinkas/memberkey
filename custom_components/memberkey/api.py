@@ -33,6 +33,11 @@ def normalize_memberkey_url(raw: str) -> str:
         value = f"https://{value}"
     if value.startswith("http://") and "localhost" not in value and "127.0.0.1" not in value:
         raise MemberKeyApiError("MemberKey URL must use https://")
+    # Canonical production host is apex (www also serves the API).
+    parsed = urlparse(value)
+    host = (parsed.hostname or "").lower()
+    if host == "www.memberkey.no":
+        value = f"https://memberkey.no{(parsed.path or '').rstrip('/')}"
     return value.rstrip("/")
 
 
@@ -142,7 +147,7 @@ async def pair_with_memberkey(
                 elif response.status == 404:
                     message = (
                         "MemberKey pairing API not found. Check the MemberKey URL "
-                        "(https://www.memberkey.no) and that the venue is on a "
+                        "(https://memberkey.no) and that the venue is on a "
                         "deployed version with /api/ha/pair."
                     )
                 # Never log secrets or the pairing code.
@@ -161,6 +166,6 @@ async def pair_with_memberkey(
         _LOGGER.warning("Could not reach MemberKey at %s (%s)", base, type(err).__name__)
         raise MemberKeyApiError(
             "Could not reach MemberKey cloud. Check the URL "
-            "(https://www.memberkey.no) and that Home Assistant can access the internet.",
+            "(https://memberkey.no) and that Home Assistant can access the internet.",
             status=None,
         ) from err

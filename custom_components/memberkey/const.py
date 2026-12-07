@@ -13,7 +13,7 @@ CONF_BRIDGE_ID = "bridge_id"
 CONF_ALLOWED_ENTITY_IDS = "allowed_entity_ids"
 CONF_DEFAULT_ENTITY_ID = "default_entity_id"
 
-DEFAULT_MEMBERKEY_URL = "https://www.memberkey.no"
+DEFAULT_MEMBERKEY_URL = "https://memberkey.no"
 
 ATTR_ENTITY_ID = "entity_id"
 ATTR_EVENT = "event"
