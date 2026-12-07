@@ -14,7 +14,12 @@ from homeassistant.data_entry_flow import FlowResult
 from homeassistant.helpers import selector
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
-from .api import MemberKeyApiError, normalize_memberkey_url, pair_with_memberkey
+from .api import (
+    MemberKeyApiError,
+    normalize_memberkey_url,
+    pair_error_reason,
+    pair_with_memberkey,
+)
 from .const import (
     CONF_ALLOWED_ENTITY_IDS,
     CONF_BRIDGE_ID,
@@ -132,9 +137,17 @@ class MemberKeyConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 ha_instance_name=self.hass.config.location_name,
             )
         except MemberKeyApiError as err:
-            _LOGGER.warning("Pairing aborted for org=%s", self._org_slug)
-            reason = "invalid_code" if err.status in {401, 403} else "cannot_connect"
-            return self.async_abort(reason=reason)
+            reason = pair_error_reason(err)
+            _LOGGER.warning(
+                "Pairing aborted for org=%s reason=%s status=%s",
+                self._org_slug,
+                reason,
+                err.status,
+            )
+            return self.async_abort(
+                reason=reason,
+                description_placeholders={"detail": str(err)[:240]},
+            )
 
         bridge_id = result.get("bridgeId") if isinstance(result.get("bridgeId"), str) else None
         returned_secret = result.get("webhookSecret")

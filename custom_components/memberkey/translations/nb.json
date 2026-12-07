@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Koble til MemberKey",
-        "description": "Lag en paringskode i MemberKey Admin → Dørlås, og lim den inn her. Bruk https://www.memberkey.no i produksjon.",
+        "description": "Lag en paringskode i MemberKey Admin → Dørlås, og lim den inn her. Bruk https://www.memberkey.no. Home Assistant må ha offentlig https-adresse (Innstillinger → System → Nettverk / Nabu Casa).",
         "data": {
           "memberkey_url": "MemberKey-adresse",
           "org_slug": "Organisasjons-slug",
@@ -11,7 +11,7 @@
         },
         "data_description": {
           "memberkey_url": "Sky-adresse, for eksempel https://www.memberkey.no",
-          "org_slug": "Slug fra MemberKey-nettadressen til lokalet",
+          "org_slug": "Slug fra MemberKey-nettadressen til lokalet (f.eks. linkas-lab)",
           "pairing_code": "Korttidskode fra MemberKey Admin (utløper etter 10 minutter)"
         }
       },
@@ -35,8 +35,11 @@
     },
     "abort": {
       "already_configured": "Denne MemberKey-organisasjonen er allerede satt opp",
-      "cannot_connect": "Kunne ikke nå MemberKey-skyen",
-      "invalid_code": "Ugyldig eller utløpt paringskode"
+      "cannot_connect": "Kunne ikke nå MemberKey-skyen ({detail}). Sjekk https://www.memberkey.no og at Home Assistant har internettilgang.",
+      "invalid_code": "Ugyldig eller utløpt paringskode. Lag en ny kode i MemberKey Admin → Dørlås.",
+      "invalid_webhook_url": "Home Assistant er ikke nåbar fra internett med HTTPS ({detail}). Sett Innstillinger → System → Nettverk til Nabu Casa eller tunnel-URL, og prøv igjen.",
+      "rate_limited": "For mange paringsforsøk. Vent ca. 15 minutter og prøv igjen.",
+      "pairing_rejected": "MemberKey avviste paringen ({detail})."
     }
   },
   "options": {

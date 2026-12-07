@@ -66,6 +66,29 @@ Or manually:
 - Non-allowlisted entities are rejected (`403`)
 - Pairing endpoint is rate-limited; codes are high-entropy and hashed at rest
 
+## Troubleshooting
+
+### «Kunne ikke nå MemberKey-skyen» / Could not reach MemberKey cloud
+
+This abort means Home Assistant could not complete the HTTP call to MemberKey (DNS/TLS/timeout/egress), **or** older plugin versions (≤1.0.1) also showed it for any non-401/403 response — including when MemberKey rejected a non-public HA webhook URL with HTTP 400.
+
+**What to enter in the config flow**
+
+| Field | Value |
+| --- | --- |
+| MemberKey URL | `https://www.memberkey.no` (default) |
+| Organization slug | Venue slug from the MemberKey URL path (e.g. `linkas-lab`) |
+| Pairing code | Fresh code from Admin → Dørlås (10 min TTL) |
+
+**Checklist**
+
+1. Confirm pairing API is live: `POST https://www.memberkey.no/api/ha/pair` should not 404 (401/400 with JSON `error` is fine).
+2. Home Assistant **Internet** URL must be public **HTTPS** (Nabu Casa / tunnel). Local `http://…`, `*.local`, and private IPs are rejected — MemberKey must call back into HA.
+3. Create a **new** pairing code if the previous one expired or was used.
+4. Upgrade this integration to **1.0.2+** so webhook/local-URL failures show as *invalid webhook URL* instead of “could not reach cloud”.
+
+CORS does not apply: pairing is server-side from the HA host.
+
 ## Development
 
 ```bash
