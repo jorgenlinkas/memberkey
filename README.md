@@ -1,5 +1,8 @@
 # MemberKey for Home Assistant
 
+[![hacs_badge](https://img.shields.io/badge/HACS-Custom-41BDF5.svg?style=for-the-badge)](https://github.com/hacs/integration)
+[![Open your Home Assistant instance and open a repository inside the Home Assistant Community Store.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=jorgenlinkas&repository=memberkey&category=integration)
+
 Custom integration that securely exposes selected Home Assistant `lock.*` entities to [MemberKey](https://www.memberkey.no) membership unlocks.
 
 Members unlock in the MemberKey app → MemberKey cloud sends an **HMAC-signed** webhook → this integration calls `lock.unlock` / `lock.lock` for allowlisted entities only.
@@ -30,6 +33,12 @@ Webhook URLs registered in MemberKey must be **`https://…/api/webhook/<id>`** 
 - MemberKey cloud with the secure pairing API (`POST /api/ha/pair`) deployed
 
 ## Install with HACS
+
+**One click (opens your Home Assistant / HACS):**
+
+[![Open your Home Assistant instance and open a repository inside the Home Assistant Community Store.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=jorgenlinkas&repository=memberkey&category=integration)
+
+Or manually:
 
 1. HACS → Integrations → ⋮ → **Custom repositories**
 2. Repository URL: `https://github.com/jorgenlinkas/memberkey`
