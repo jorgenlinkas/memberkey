@@ -1,12 +1,12 @@
 {
   "domain": "memberkey",
   "name": "MemberKey",
-  "codeowners": ["@sletten3"],
+  "codeowners": ["@jorgenlinkas"],
   "config_flow": true,
   "dependencies": ["webhook"],
-  "documentation": "https://www.memberkey.no/hjelp",
+  "documentation": "https://github.com/jorgenlinkas/memberkey",
   "integration_type": "service",
   "iot_class": "cloud_push",
-  "issue_tracker": "https://www.memberkey.no/hjelp",
+  "issue_tracker": "https://github.com/jorgenlinkas/memberkey/issues",
   "version": "1.0.1"
 }

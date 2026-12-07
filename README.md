@@ -32,7 +32,7 @@ Webhook URLs registered in MemberKey must be **`https://…/api/webhook/<id>`** 
 ## Install with HACS
 
 1. HACS → Integrations → ⋮ → **Custom repositories**
-2. Repository URL: the public GitHub URL for this repo (once published)
+2. Repository URL: `https://github.com/jorgenlinkas/memberkey`
 3. Category: **Integration**
 4. Download **MemberKey**, then restart Home Assistant
 5. Settings → Devices & services → Add integration → **MemberKey**
