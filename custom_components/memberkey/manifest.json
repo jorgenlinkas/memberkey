@@ -8,5 +8,5 @@
   "integration_type": "service",
   "iot_class": "cloud_push",
   "issue_tracker": "https://www.memberkey.no/hjelp",
-  "version": "1.0.0"
+  "version": "1.0.1"
 }

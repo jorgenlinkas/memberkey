@@ -50,6 +50,31 @@ def verify_signature(
         return False
 
 
+def consume_nonce(
+    used: dict[str, float],
+    *,
+    timestamp: str,
+    nonce: str,
+    now: float | None = None,
+    max_skew_seconds: int = MAX_SKEW_SECONDS,
+) -> bool:
+    """Record a nonce. Return False if it was already used within the retention window.
+
+    Retention is 2× max skew so replays inside the acceptance window are rejected.
+    """
+    current = now if now is not None else time.time()
+    retention = max_skew_seconds * 2
+    stale = [key for key, seen_at in used.items() if current - seen_at > retention]
+    for key in stale:
+        del used[key]
+
+    key = f"{timestamp}:{nonce}"
+    if key in used:
+        return False
+    used[key] = current
+    return True
+
+
 def is_lock_entity(entity_id: str) -> bool:
     """Return True when entity_id belongs to the lock domain."""
     return entity_id.startswith("lock.")

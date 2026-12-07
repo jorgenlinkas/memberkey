@@ -5,6 +5,7 @@ from __future__ import annotations
 import unittest
 
 from custom_components.memberkey.security import (
+    consume_nonce,
     is_lock_entity,
     parse_lock_command,
     sign_payload,
@@ -54,6 +55,26 @@ class SecurityTests(unittest.TestCase):
                 timestamp=timestamp,
                 nonce=nonce,
                 now=float(timestamp) + 10 * 60,
+            )
+        )
+
+    def test_nonce_replay_rejected(self) -> None:
+        used: dict[str, float] = {}
+        now = 1733590800.0
+        self.assertTrue(
+            consume_nonce(
+                used,
+                timestamp="1733590800",
+                nonce="once-only-nonce",
+                now=now,
+            )
+        )
+        self.assertFalse(
+            consume_nonce(
+                used,
+                timestamp="1733590800",
+                nonce="once-only-nonce",
+                now=now + 30,
             )
         )
 
