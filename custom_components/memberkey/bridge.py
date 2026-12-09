@@ -1,4 +1,4 @@
-"""Outbound poll loop — Home Assistant pulls unlock/lock commands from MemberKey."""
+"""Outbound long-poll loop — Home Assistant pulls unlock/lock commands from MemberKey."""
 
 from __future__ import annotations
 
@@ -22,10 +22,13 @@ from .const import (
 from .security import is_lock_entity
 
 _LOGGER = logging.getLogger(__name__)
-_TIMEOUT = ClientTimeout(total=25)
-_DEFAULT_POLL_MS = 5000
-_MIN_POLL_MS = 1000
+# Server long-poll holds up to ~25s; client must outlive that.
+_TIMEOUT = ClientTimeout(total=35, sock_connect=10, sock_read=32)
+_LONG_POLL_WAIT_MS = 25_000
+_DEFAULT_POLL_MS = 0
+_MIN_POLL_MS = 0
 _MAX_POLL_MS = 30_000
+_ERROR_BACKOFF_MS = 5_000
 
 
 async def _poll_once(
@@ -34,10 +37,14 @@ async def _poll_once(
     base_url: str,
     token: str,
 ) -> dict[str, Any]:
-    url = f"{base_url}/api/ha/bridge"
+    url = f"{base_url}/api/ha/bridge?waitMs={_LONG_POLL_WAIT_MS}"
     async with session.get(
         url,
-        headers={"Authorization": f"Bearer {token}", "Accept": "application/json"},
+        headers={
+            "Authorization": f"Bearer {token}",
+            "Accept": "application/json",
+            "Prefer": f"wait={_LONG_POLL_WAIT_MS // 1000}",
+        },
         timeout=_TIMEOUT,
     ) as response:
         try:
@@ -99,7 +106,7 @@ async def _run_command(hass: HomeAssistant, entity_id: str, action: str) -> tupl
 
 
 async def async_poll_loop(hass: HomeAssistant, entry_id: str) -> None:
-    """Background task: poll MemberKey and execute allowlisted lock commands."""
+    """Background task: long-poll MemberKey and execute allowlisted lock commands."""
     entry = hass.config_entries.async_get_entry(entry_id)
     if entry is None:
         return
@@ -114,7 +121,7 @@ async def async_poll_loop(hass: HomeAssistant, entry_id: str) -> None:
     poll_ms = _DEFAULT_POLL_MS
     org = entry.data.get(CONF_ORG_SLUG)
 
-    _LOGGER.info("MemberKey outbound poll started for org=%s", org)
+    _LOGGER.info("MemberKey outbound long-poll started for org=%s", org)
 
     while True:
         entry = hass.config_entries.async_get_entry(entry_id)
@@ -135,8 +142,10 @@ async def async_poll_loop(hass: HomeAssistant, entry_id: str) -> None:
         try:
             data = await _poll_once(session, base_url=base, token=token)
             raw_poll = data.get("pollMs")
-            if isinstance(raw_poll, (int, float)) and raw_poll > 0:
+            if isinstance(raw_poll, (int, float)):
                 poll_ms = max(_MIN_POLL_MS, min(_MAX_POLL_MS, int(raw_poll)))
+            else:
+                poll_ms = _DEFAULT_POLL_MS
 
             command = data.get("command")
             command_id = data.get("id")
@@ -166,8 +175,8 @@ async def async_poll_loop(hass: HomeAssistant, entry_id: str) -> None:
                         ok=ok,
                         locked=locked,
                     )
-                    # Claimed a command — poll again immediately.
-                    continue
+                # Claimed a command — open the next long-poll immediately.
+                continue
         except asyncio.CancelledError:
             raise
         except RuntimeError as err:
@@ -179,14 +188,17 @@ async def async_poll_loop(hass: HomeAssistant, entry_id: str) -> None:
                 poll_ms = _MAX_POLL_MS
             else:
                 _LOGGER.warning("MemberKey poll error org=%s: %s", org, err)
+                poll_ms = _ERROR_BACKOFF_MS
         except (ClientError, TimeoutError, OSError) as err:
             _LOGGER.warning(
                 "Could not reach MemberKey bridge org=%s (%s)",
                 org,
                 type(err).__name__,
             )
+            poll_ms = _ERROR_BACKOFF_MS
 
-        try:
-            await asyncio.sleep(poll_ms / 1000)
-        except asyncio.CancelledError:
-            raise
+        if poll_ms > 0:
+            try:
+                await asyncio.sleep(poll_ms / 1000)
+            except asyncio.CancelledError:
+                raise

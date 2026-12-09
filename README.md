@@ -5,7 +5,7 @@
 
 Custom integration that securely exposes selected Home Assistant `lock.*` entities to [MemberKey](https://memberkey.no) membership unlocks.
 
-Members unlock in the MemberKey app → MemberKey queues a command → **this integration polls outbound** (`GET /api/ha/bridge`) and calls `lock.unlock` / `lock.lock` for allowlisted entities only.
+Members unlock in the MemberKey app → MemberKey queues a command → **this integration long-polls outbound** (`GET /api/ha/bridge?waitMs=25000`) and calls `lock.unlock` / `lock.lock` for allowlisted entities only. Typical unlock latency is well under a second once the cloud is deployed with long-poll support.
 
 **No Nabu Casa, tunnel, or public Home Assistant URL is required.** HA only needs outbound internet to `memberkey.no`.
 
@@ -20,7 +20,7 @@ Marketplace / HACS blurb: see [HACS_MARKETPLACE.md](./HACS_MARKETPLACE.md).
    - Pairing code
 3. Select which `lock.*` entities MemberKey may control.
 4. The integration calls `POST /api/ha/pair` with `mode: "outbound"` and stores a **bridge token** (shown once from the cloud).
-5. A background task polls `GET /api/ha/bridge` with `Authorization: Bearer <token>` and reports results via `POST`.
+5. A background task **long-polls** `GET /api/ha/bridge?waitMs=25000` with `Authorization: Bearer <token>` and reports results via `POST` (v1.2+). Older short-poll plugins still work against the same API.
 
 **Secrets are never written to logs.** Long-lived Home Assistant tokens are **not** required.
 
@@ -38,7 +38,7 @@ Legacy installs that paired with a public webhook (≤1.0.x) keep working until 
 1. HACS → Integrations → ⋮ → **Custom repositories**
 2. Repository URL: `https://github.com/jorgenlinkas/memberkey`
 3. Category: **Integration**
-4. Download **MemberKey** (≥1.1.0), then restart Home Assistant
+4. Download **MemberKey** (≥1.2.0), then restart Home Assistant
 5. Settings → Devices & services → Add integration → **MemberKey**
 
 ## Pairing
