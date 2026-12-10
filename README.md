@@ -38,7 +38,7 @@ Legacy installs that paired with a public webhook (≤1.0.x) keep working until 
 1. HACS → Integrations → ⋮ → **Custom repositories**
 2. Repository URL: `https://github.com/jorgenlinkas/memberkey`
 3. Category: **Integration**
-4. Download **MemberKey** (≥1.2.0), then restart Home Assistant
+4. Download **MemberKey** (≥1.2.1), then restart Home Assistant
 5. Settings → Devices & services → Add integration → **MemberKey**
 
 ## Pairing

@@ -122,6 +122,8 @@ async def async_poll_loop(hass: HomeAssistant, entry_id: str) -> None:
     org = entry.data.get(CONF_ORG_SLUG)
 
     _LOGGER.info("MemberKey outbound long-poll started for org=%s", org)
+    # Serialize local execution; cloud also rejects overlapping enqueue.
+    command_busy = False
 
     while True:
         entry = hass.config_entries.async_get_entry(entry_id)
@@ -151,11 +153,11 @@ async def async_poll_loop(hass: HomeAssistant, entry_id: str) -> None:
             command_id = data.get("id")
             entity_id = data.get("entity_id") or default_entity
             if command in {"unlock", "lock"} and isinstance(command_id, str) and isinstance(entity_id, str):
-                if not is_lock_entity(entity_id) or entity_id not in allowed:
+                if command_busy:
                     _LOGGER.warning(
-                        "Rejected MemberKey command for non-allowlisted entity=%s org=%s",
-                        entity_id,
+                        "Rejected overlapping MemberKey command org=%s id=%s",
                         org,
+                        command_id,
                     )
                     await _report(
                         session,
@@ -165,16 +167,35 @@ async def async_poll_loop(hass: HomeAssistant, entry_id: str) -> None:
                         ok=False,
                         locked=None,
                     )
-                else:
-                    ok, locked = await _run_command(hass, entity_id, command)
-                    await _report(
-                        session,
-                        base_url=base,
-                        token=token,
-                        command_id=command_id,
-                        ok=ok,
-                        locked=locked,
-                    )
+                    continue
+                command_busy = True
+                try:
+                    if not is_lock_entity(entity_id) or entity_id not in allowed:
+                        _LOGGER.warning(
+                            "Rejected MemberKey command for non-allowlisted entity=%s org=%s",
+                            entity_id,
+                            org,
+                        )
+                        await _report(
+                            session,
+                            base_url=base,
+                            token=token,
+                            command_id=command_id,
+                            ok=False,
+                            locked=None,
+                        )
+                    else:
+                        ok, locked = await _run_command(hass, entity_id, command)
+                        await _report(
+                            session,
+                            base_url=base,
+                            token=token,
+                            command_id=command_id,
+                            ok=ok,
+                            locked=locked,
+                        )
+                finally:
+                    command_busy = False
                 # Claimed a command — open the next long-poll immediately.
                 continue
         except asyncio.CancelledError:
