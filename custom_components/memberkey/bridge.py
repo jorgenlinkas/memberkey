@@ -29,6 +29,37 @@ _DEFAULT_POLL_MS = 0
 _MIN_POLL_MS = 0
 _MAX_POLL_MS = 30_000
 _ERROR_BACKOFF_MS = 5_000
+_SYNC_CACHE_KEY = "sync_cache"
+
+
+def locked_bool_from_state(state: str | None) -> bool | None:
+    """Map HA lock state to MemberKey door_locked (ignore transient states)."""
+    if state == "locked":
+        return True
+    if state == "unlocked":
+        return False
+    return None
+
+
+def _sync_cache(hass: HomeAssistant, entry_id: str) -> dict[str, bool]:
+    domain = hass.data.setdefault(DOMAIN, {})
+    stored = domain.setdefault(entry_id, {})
+    cache = stored.get(_SYNC_CACHE_KEY)
+    if not isinstance(cache, dict):
+        cache = {}
+        stored[_SYNC_CACHE_KEY] = cache
+    return cache
+
+
+def _remember_sync(hass: HomeAssistant, entry_id: str, entity_id: str, locked: bool) -> None:
+    _sync_cache(hass, entry_id)[entity_id] = locked
+
+
+def _locked_from_hass(hass: HomeAssistant, entity_id: str) -> bool | None:
+    state = hass.states.get(entity_id)
+    if state is None:
+        return None
+    return locked_bool_from_state(state.state)
 
 
 async def _poll_once(
@@ -83,6 +114,80 @@ async def _report(
             _LOGGER.warning("MemberKey bridge report failed status=%s", response.status)
 
 
+async def _post_door_locked(
+    session: ClientSession,
+    *,
+    base_url: str,
+    token: str,
+    locked: bool,
+) -> None:
+    """Push physical lock state to MemberKey (no command id — updates door_locked in cloud)."""
+    url = f"{base_url}/api/ha/bridge"
+    async with session.post(
+        url,
+        json={"ok": True, "locked": locked},
+        headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
+        timeout=_TIMEOUT,
+    ) as response:
+        if response.status >= 400:
+            _LOGGER.warning("MemberKey door state sync failed status=%s", response.status)
+
+
+async def _maybe_sync_lock_state(
+    hass: HomeAssistant,
+    session: ClientSession,
+    *,
+    entry_id: str,
+    base_url: str,
+    token: str,
+    entity_id: str,
+) -> None:
+    locked = _locked_from_hass(hass, entity_id)
+    if locked is None:
+        return
+    cache = _sync_cache(hass, entry_id)
+    if cache.get(entity_id) == locked:
+        return
+    await _post_door_locked(session, base_url=base_url, token=token, locked=locked)
+    cache[entity_id] = locked
+    _LOGGER.debug("MemberKey synced door_locked=%s for %s", locked, entity_id)
+
+
+async def async_on_lock_state_changed(
+    hass: HomeAssistant,
+    entry_id: str,
+    entity_id: str | None,
+) -> None:
+    """Called when an allowlisted lock entity changes — keeps MemberKey app in sync."""
+    if not entity_id or not is_lock_entity(entity_id):
+        return
+    entry = hass.config_entries.async_get_entry(entry_id)
+    if entry is None:
+        return
+    token = entry.data.get(CONF_BRIDGE_TOKEN)
+    if not isinstance(token, str) or not token:
+        return
+    allowed = entry.options.get(
+        CONF_ALLOWED_ENTITY_IDS,
+        entry.data.get(CONF_ALLOWED_ENTITY_IDS, []),
+    )
+    if not isinstance(allowed, list) or entity_id not in allowed:
+        return
+    base = normalize_memberkey_url(str(entry.data.get(CONF_MEMBERKEY_URL) or ""))
+    session = async_get_clientsession(hass)
+    try:
+        await _maybe_sync_lock_state(
+            hass,
+            session,
+            entry_id=entry_id,
+            base_url=base,
+            token=token,
+            entity_id=entity_id,
+        )
+    except (ClientError, TimeoutError, OSError) as err:
+        _LOGGER.warning("MemberKey state sync error (%s)", type(err).__name__)
+
+
 async def _run_command(hass: HomeAssistant, entity_id: str, action: str) -> tuple[bool, bool | None]:
     service = "lock" if action == "lock" else "unlock"
     try:
@@ -95,14 +200,7 @@ async def _run_command(hass: HomeAssistant, entity_id: str, action: str) -> tupl
     except Exception:  # noqa: BLE001 — report failure to MemberKey
         _LOGGER.exception("Failed to %s %s", service, entity_id)
         return False, None
-    state = hass.states.get(entity_id)
-    locked = None
-    if state is not None:
-        if state.state == "locked":
-            locked = True
-        elif state.state == "unlocked":
-            locked = False
-    return True, locked
+    return True, _locked_from_hass(hass, entity_id)
 
 
 async def async_poll_loop(hass: HomeAssistant, entry_id: str) -> None:
@@ -122,7 +220,6 @@ async def async_poll_loop(hass: HomeAssistant, entry_id: str) -> None:
     org = entry.data.get(CONF_ORG_SLUG)
 
     _LOGGER.info("MemberKey outbound long-poll started for org=%s", org)
-    # Serialize local execution; cloud also rejects overlapping enqueue.
     command_busy = False
 
     while True:
@@ -194,10 +291,21 @@ async def async_poll_loop(hass: HomeAssistant, entry_id: str) -> None:
                             ok=ok,
                             locked=locked,
                         )
+                        if ok and locked is not None:
+                            _remember_sync(hass, entry_id, entity_id, locked)
                 finally:
                     command_busy = False
-                # Claimed a command — open the next long-poll immediately.
                 continue
+
+            if isinstance(default_entity, str) and default_entity in allowed:
+                await _maybe_sync_lock_state(
+                    hass,
+                    session,
+                    entry_id=entry_id,
+                    base_url=base,
+                    token=token,
+                    entity_id=default_entity,
+                )
         except asyncio.CancelledError:
             raise
         except RuntimeError as err:

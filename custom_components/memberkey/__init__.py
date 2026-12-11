@@ -5,10 +5,13 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, Any
 
+from homeassistant.helpers.event import async_track_state_change_event
+
 from .const import (
     CONF_ALLOWED_ENTITY_IDS,
     CONF_BRIDGE_ID,
     CONF_BRIDGE_TOKEN,
+    CONF_DEFAULT_ENTITY_ID,
     CONF_ORG_SLUG,
     CONF_TRANSPORT,
     CONF_WEBHOOK_ID,
@@ -19,7 +22,7 @@ from .const import (
 
 if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigEntry
-    from homeassistant.core import HomeAssistant
+    from homeassistant.core import Event, HomeAssistant
 
 _LOGGER = logging.getLogger(__name__)
 _POLL_TASK = "poll_task"
@@ -31,6 +34,14 @@ async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
     return True
 
 
+def _allowlisted_entities(entry: ConfigEntry) -> list[str]:
+    allowed = entry.options.get(
+        CONF_ALLOWED_ENTITY_IDS,
+        entry.data.get(CONF_ALLOWED_ENTITY_IDS, []),
+    )
+    return allowed if isinstance(allowed, list) else []
+
+
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Set up MemberKey from a config entry."""
     hass.data.setdefault(DOMAIN, {})
@@ -38,23 +49,39 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     bridge_token = entry.data.get(CONF_BRIDGE_TOKEN)
 
     if transport == TRANSPORT_OUTBOUND or (isinstance(bridge_token, str) and bridge_token):
-        from .bridge import async_poll_loop
+        from .bridge import async_on_lock_state_changed, async_poll_loop
 
         task = hass.async_create_background_task(
             async_poll_loop(hass, entry.entry_id),
             name=f"memberkey_poll_{entry.entry_id}",
         )
         hass.data[DOMAIN][entry.entry_id] = {_POLL_TASK: task}
+
+        allowed = _allowlisted_entities(entry)
+        if allowed:
+
+            async def _handle_lock_state(event: Event) -> None:
+                await async_on_lock_state_changed(
+                    hass,
+                    entry.entry_id,
+                    event.data.get("entity_id"),
+                )
+
+            unsub = async_track_state_change_event(hass, allowed, _handle_lock_state)
+            entry.async_on_unload(unsub)
+
+            default_entity = entry.data.get(CONF_DEFAULT_ENTITY_ID)
+            if isinstance(default_entity, str) and default_entity in allowed:
+                hass.async_create_background_task(
+                    async_on_lock_state_changed(hass, entry.entry_id, default_entity),
+                    name=f"memberkey_initial_sync_{entry.entry_id}",
+                )
+
         entry.async_on_unload(entry.add_update_listener(_async_update_listener))
         _LOGGER.info(
             "MemberKey outbound bridge ready for org=%s locks=%s",
             entry.data.get(CONF_ORG_SLUG),
-            len(
-                entry.options.get(
-                    CONF_ALLOWED_ENTITY_IDS,
-                    entry.data.get(CONF_ALLOWED_ENTITY_IDS, []),
-                )
-            ),
+            len(allowed),
         )
         return True
 
