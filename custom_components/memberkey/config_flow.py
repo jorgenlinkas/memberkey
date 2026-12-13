@@ -36,6 +36,14 @@ from .security import is_lock_entity
 _LOGGER = logging.getLogger(__name__)
 
 
+def _translation_url_placeholders() -> dict[str, str]:
+    """URLs belong in description_placeholders, not translation strings (HAfest)."""
+    return {
+        "memberkey_url": DEFAULT_MEMBERKEY_URL,
+        "example_url": DEFAULT_MEMBERKEY_URL,
+    }
+
+
 def _locks_payload(entity_ids: list[str], hass) -> list[dict[str, str]]:
     locks: list[dict[str, str]] = []
     for entity_id in entity_ids:
@@ -89,7 +97,12 @@ class MemberKeyConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 vol.Required(CONF_PAIRING_CODE): str,
             }
         )
-        return self.async_show_form(step_id="user", data_schema=schema, errors=errors)
+        return self.async_show_form(
+            step_id="user",
+            data_schema=schema,
+            errors=errors,
+            description_placeholders=_translation_url_placeholders(),
+        )
 
     async def async_step_locks(
         self, user_input: dict[str, Any] | None = None
@@ -139,10 +152,8 @@ class MemberKeyConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 reason,
                 err.status,
             )
-            return self.async_abort(
-                reason=reason,
-                description_placeholders={"detail": str(err)[:240]},
-            )
+            placeholders = {"detail": str(err)[:240], **_translation_url_placeholders()}
+            return self.async_abort(reason=reason, description_placeholders=placeholders)
 
         bridge_id = result.get("bridgeId") if isinstance(result.get("bridgeId"), str) else None
         bridge_token = result.get("bridgeToken")
