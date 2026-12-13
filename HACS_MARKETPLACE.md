@@ -1,6 +1,6 @@
 # HACS / Marketplace listing copy
 
-Ready-to-paste text for HACS custom repository and (later) Home Assistant Marketplace.
+Ready-to-paste text for HACS custom repository and Home Assistant Marketplace.
 
 ---
 
@@ -28,7 +28,7 @@ After a short-lived pairing code from MemberKey Admin, the integration polls Mem
 - Options flow to update the lock allowlist
 
 **Requirements**
-- Home Assistant 2024.8+
+- Home Assistant 2026.3.0+
 - Outbound internet from Home Assistant to MemberKey
 - A MemberKey organization with the Home Assistant door provider enabled
 - At least one `lock.*` entity
@@ -44,4 +44,4 @@ After a short-lived pairing code from MemberKey Admin, the integration polls Mem
 **Kort beskrivelse:**  
 Koble MemberKey-medlemskap til Home Assistant-låser uten Nabu Casa.
 
-**Krav:** utgående internett fra HA, paringskode fra MemberKey Admin → Dørlås.
+**Krav:** Home Assistant 2026.3.0+, utgående internett fra HA, paringskode fra MemberKey Admin → Dørlås.

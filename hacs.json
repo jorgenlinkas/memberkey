@@ -1,6 +1,5 @@
 {
   "name": "MemberKey",
-  "homeassistant": "2024.8.0",
-  "render_readme": true,
-  "logo": "logo.png"
+  "country": ["NO"],
+  "homeassistant": "2026.3.0"
 }
