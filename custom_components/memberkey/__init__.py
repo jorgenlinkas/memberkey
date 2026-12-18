@@ -26,7 +26,6 @@ if TYPE_CHECKING:
     from homeassistant.core import Event, HomeAssistant
 
 _LOGGER = logging.getLogger(__name__)
-_POLL_TASK = "poll_task"
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
@@ -54,11 +53,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     if transport == TRANSPORT_OUTBOUND or (isinstance(bridge_token, str) and bridge_token):
         from .bridge import async_on_lock_state_changed, async_poll_loop
 
-        task = hass.async_create_background_task(
+        # Tied to entry lifetime — Home Assistant cancels on unload.
+        entry.async_create_background_task(
+            hass,
             async_poll_loop(hass, entry.entry_id),
             name=f"memberkey_poll_{entry.entry_id}",
         )
-        hass.data[DOMAIN][entry.entry_id] = {_POLL_TASK: task}
+        # Runtime cache for lock-state sync (see bridge._sync_cache).
+        hass.data[DOMAIN][entry.entry_id] = {}
 
         allowed = _allowlisted_entities(entry)
         if allowed:
@@ -75,7 +77,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
             default_entity = entry.data.get(CONF_DEFAULT_ENTITY_ID)
             if isinstance(default_entity, str) and default_entity in allowed:
-                hass.async_create_background_task(
+                entry.async_create_background_task(
+                    hass,
                     async_on_lock_state_changed(hass, entry.entry_id, default_entity),
                     name=f"memberkey_initial_sync_{entry.entry_id}",
                 )
@@ -114,14 +117,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Unload a config entry."""
     data = hass.data.get(DOMAIN, {})
-    stored = data.pop(entry.entry_id, None)
-    if stored and _POLL_TASK in stored:
-        task = stored[_POLL_TASK]
-        task.cancel()
-        try:
-            await task
-        except Exception:  # noqa: BLE001
-            pass
+    if entry.entry_id in data:
+        data.pop(entry.entry_id, None)
+        # Poll/sync background tasks were started with
+        # entry.async_create_background_task and are cancelled by Home Assistant.
         return True
 
     if CONF_WEBHOOK_ID in entry.data:

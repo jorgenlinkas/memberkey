@@ -42,7 +42,7 @@ Legacy installs that paired with a public webhook (≤1.0.x) keep working until 
 ## Install with Marketplace / HACS
 
 1. Use the Marketplace badge above, or: HACS / Marketplace → add custom repository `https://github.com/jorgenlinkas/memberkey` → category **Integration**
-2. Download **MemberKey** (≥1.2.4), then restart Home Assistant if prompted
+2. Download **MemberKey** (≥1.2.6), then restart Home Assistant if prompted
 3. Settings → Devices & services → Add integration → **MemberKey**
    (or use the config-flow badge above after install)
 <!-- ha-marketplace:exclude-end -->
