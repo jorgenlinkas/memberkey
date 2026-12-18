@@ -94,7 +94,13 @@ class MemberKeyConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             {
                 vol.Required(CONF_MEMBERKEY_URL, default=self._memberkey_url): str,
                 vol.Required(CONF_ORG_SLUG, default=self._org_slug): str,
-                vol.Required(CONF_PAIRING_CODE): str,
+                # Pairing code redeems for a bridge token that can unlock doors —
+                # keep it masked on screen (HACS review / Frenck).
+                vol.Required(CONF_PAIRING_CODE): selector.TextSelector(
+                    selector.TextSelectorConfig(
+                        type=selector.TextSelectorType.PASSWORD
+                    )
+                ),
             }
         )
         return self.async_show_form(
