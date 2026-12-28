@@ -24,6 +24,16 @@
         "data_description": {
           "allowed_entity_ids": "Bare valgte lock.*-entiteter tillates for MemberKey"
         }
+      },
+      "reauth_confirm": {
+        "title": "Autentiser MemberKey på nytt",
+        "description": "MemberKey-broens token er ikke lenger gyldig. Lag en ny paringskode i MemberKey Admin → Dørlås, og lim den inn her.",
+        "data": {
+          "pairing_code": "Paringskode"
+        },
+        "data_description": {
+          "pairing_code": "Korttidskode fra MemberKey Admin (utløper etter 10 minutter)"
+        }
       }
     },
     "error": {
@@ -31,14 +41,17 @@
       "missing_fields": "Organisasjons-slug og paringskode er påkrevd",
       "no_locks": "Velg minst én lås",
       "cannot_connect": "Kunne ikke nå MemberKey",
-      "invalid_code": "Ugyldig eller utløpt paringskode"
+      "invalid_code": "Ugyldig eller utløpt paringskode",
+      "rate_limited": "For mange paringsforsøk. Vent ca. 15 minutter og prøv igjen.",
+      "pairing_rejected": "MemberKey avviste paringen."
     },
     "abort": {
       "already_configured": "Denne MemberKey-organisasjonen er allerede satt opp",
       "cannot_connect": "Kunne ikke nå MemberKey-skyen ({detail}). Sjekk {memberkey_url} og at Home Assistant har internettilgang.",
       "invalid_code": "Ugyldig eller utløpt paringskode. Lag en ny kode i MemberKey Admin → Dørlås.",
       "rate_limited": "For mange paringsforsøk. Vent ca. 15 minutter og prøv igjen.",
-      "pairing_rejected": "MemberKey avviste paringen ({detail})."
+      "pairing_rejected": "MemberKey avviste paringen ({detail}).",
+      "unique_id_mismatch": "Denne paringskoden tilhører en annen MemberKey-organisasjon."
     }
   },
   "options": {

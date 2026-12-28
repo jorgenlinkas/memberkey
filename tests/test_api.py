@@ -4,6 +4,10 @@ from __future__ import annotations
 
 import unittest
 
+from ha_stubs import install_homeassistant_stubs
+
+install_homeassistant_stubs()
+
 from custom_components.memberkey.api import (
     MemberKeyApiError,
     normalize_memberkey_url,

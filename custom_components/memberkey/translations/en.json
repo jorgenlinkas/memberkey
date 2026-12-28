@@ -24,6 +24,16 @@
         "data_description": {
           "allowed_entity_ids": "Only selected lock.* entities are allowlisted for MemberKey"
         }
+      },
+      "reauth_confirm": {
+        "title": "Reauthenticate MemberKey",
+        "description": "The MemberKey bridge token is no longer valid. Create a new pairing code in MemberKey Admin → Door lock, then enter it here.",
+        "data": {
+          "pairing_code": "Pairing code"
+        },
+        "data_description": {
+          "pairing_code": "Short-lived code from MemberKey Admin (expires in 10 minutes)"
+        }
       }
     },
     "error": {
@@ -31,14 +41,17 @@
       "missing_fields": "Organization slug and pairing code are required",
       "no_locks": "Select at least one lock entity",
       "cannot_connect": "Could not reach MemberKey",
-      "invalid_code": "Invalid or expired pairing code"
+      "invalid_code": "Invalid or expired pairing code",
+      "rate_limited": "Too many pairing attempts. Wait about 15 minutes and try again.",
+      "pairing_rejected": "MemberKey rejected pairing."
     },
     "abort": {
       "already_configured": "This MemberKey organization is already configured",
       "cannot_connect": "Could not reach MemberKey cloud ({detail}). Check {memberkey_url} and that Home Assistant has internet access.",
       "invalid_code": "Invalid or expired pairing code. Create a new code in MemberKey Admin → Door lock.",
       "rate_limited": "Too many pairing attempts. Wait about 15 minutes and try again.",
-      "pairing_rejected": "MemberKey rejected pairing ({detail})."
+      "pairing_rejected": "MemberKey rejected pairing ({detail}).",
+      "unique_id_mismatch": "This pairing code belongs to a different MemberKey organization."
     }
   },
   "options": {

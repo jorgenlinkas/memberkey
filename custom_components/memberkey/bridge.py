@@ -310,11 +310,15 @@ async def async_poll_loop(hass: HomeAssistant, entry_id: str) -> None:
             raise
         except RuntimeError as err:
             if str(err) == "invalid_token":
+                # Stop retrying a rejected token. Home Assistant shows Reconfigure
+                # / Reauthenticate so the user can enter a new pairing code.
                 _LOGGER.error(
-                    "MemberKey bridge token rejected for org=%s — re-pair in Admin",
+                    "MemberKey bridge token rejected for org=%s — starting reauth",
                     org,
                 )
-                poll_ms = _MAX_POLL_MS
+                if entry is not None:
+                    entry.async_start_reauth(hass)
+                return
             else:
                 _LOGGER.warning("MemberKey poll error org=%s: %s", org, err)
                 poll_ms = _ERROR_BACKOFF_MS
