@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Mapping
 from typing import Any
 
 import voluptuous as vol
@@ -42,6 +43,24 @@ def _translation_url_placeholders() -> dict[str, str]:
         "memberkey_url": DEFAULT_MEMBERKEY_URL,
         "example_url": DEFAULT_MEMBERKEY_URL,
     }
+
+
+def _pairing_code_selector() -> selector.TextSelector:
+    """Masked pairing-code field (redeemed for a door-unlock bridge token)."""
+    return selector.TextSelector(
+        selector.TextSelectorConfig(type=selector.TextSelectorType.PASSWORD)
+    )
+
+
+def _entry_lock_ids(entry: config_entries.ConfigEntry) -> list[str]:
+    """Return the current allowlist, preferring options over original entry data."""
+    allowed = entry.options.get(
+        CONF_ALLOWED_ENTITY_IDS,
+        entry.data.get(CONF_ALLOWED_ENTITY_IDS, []),
+    )
+    if not isinstance(allowed, list):
+        return []
+    return [str(eid) for eid in allowed if is_lock_entity(str(eid))]
 
 
 def _locks_payload(entity_ids: list[str], hass) -> list[dict[str, str]]:
@@ -96,11 +115,7 @@ class MemberKeyConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 vol.Required(CONF_ORG_SLUG, default=self._org_slug): str,
                 # Pairing code redeems for a bridge token that can unlock doors —
                 # keep it masked on screen (HACS review / Frenck).
-                vol.Required(CONF_PAIRING_CODE): selector.TextSelector(
-                    selector.TextSelectorConfig(
-                        type=selector.TextSelectorType.PASSWORD
-                    )
-                ),
+                vol.Required(CONF_PAIRING_CODE): _pairing_code_selector(),
             }
         )
         return self.async_show_form(
@@ -181,6 +196,112 @@ class MemberKeyConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 CONF_DEFAULT_ENTITY_ID: self._entity_ids[0],
             },
             options={CONF_ALLOWED_ENTITY_IDS: self._entity_ids},
+        )
+
+    async def async_step_reauth(
+        self, entry_data: Mapping[str, Any]
+    ) -> FlowResult:
+        """Start reauthentication after MemberKey rejected the bridge token."""
+        entry = self._get_reauth_entry()
+        self._memberkey_url = str(
+            entry_data.get(CONF_MEMBERKEY_URL)
+            or entry.data.get(CONF_MEMBERKEY_URL)
+            or DEFAULT_MEMBERKEY_URL
+        )
+        self._org_slug = str(
+            entry_data.get(CONF_ORG_SLUG) or entry.data.get(CONF_ORG_SLUG) or ""
+        ).strip().lower()
+        self._entity_ids = _entry_lock_ids(entry)
+        return await self.async_step_reauth_confirm()
+
+    async def async_step_reauth_confirm(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
+        """Ask for a new pairing code and update the existing config entry."""
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            self._pairing_code = str(user_input.get(CONF_PAIRING_CODE) or "").strip()
+            if not self._org_slug or not self._pairing_code:
+                errors["base"] = "missing_fields"
+            else:
+                return await self._async_finish_reauth(errors)
+
+        return self.async_show_form(
+            step_id="reauth_confirm",
+            data_schema=vol.Schema(
+                {vol.Required(CONF_PAIRING_CODE): _pairing_code_selector()}
+            ),
+            errors=errors,
+            description_placeholders=_translation_url_placeholders(),
+        )
+
+    async def _async_finish_reauth(self, errors: dict[str, str]) -> FlowResult:
+        """Redeem a new pairing code without creating a second config entry."""
+        session = async_get_clientsession(self.hass)
+        locks = _locks_payload(self._entity_ids, self.hass)
+
+        try:
+            result = await pair_with_memberkey(
+                session,
+                memberkey_url=self._memberkey_url,
+                org_slug=self._org_slug,
+                code=self._pairing_code,
+                locks=locks,
+                ha_instance_name=self.hass.config.location_name,
+                mode=TRANSPORT_OUTBOUND,
+            )
+        except MemberKeyApiError as err:
+            reason = pair_error_reason(err)
+            _LOGGER.warning(
+                "Reauth pairing failed for org=%s reason=%s status=%s",
+                self._org_slug,
+                reason,
+                err.status,
+            )
+            errors["base"] = reason
+            return self.async_show_form(
+                step_id="reauth_confirm",
+                data_schema=vol.Schema(
+                    {vol.Required(CONF_PAIRING_CODE): _pairing_code_selector()}
+                ),
+                errors=errors,
+                description_placeholders=_translation_url_placeholders(),
+            )
+
+        returned_slug = result.get("orgSlug")
+        if (
+            isinstance(returned_slug, str)
+            and returned_slug.strip()
+            and returned_slug.strip().lower() != self._org_slug
+        ):
+            return self.async_abort(reason="unique_id_mismatch")
+
+        await self.async_set_unique_id(f"memberkey:{self._org_slug}")
+        self._abort_if_unique_id_mismatch()
+
+        bridge_id = result.get("bridgeId") if isinstance(result.get("bridgeId"), str) else None
+        bridge_token = result.get("bridgeToken")
+        if not isinstance(bridge_token, str) or not bridge_token:
+            errors["base"] = "pairing_rejected"
+            return self.async_show_form(
+                step_id="reauth_confirm",
+                data_schema=vol.Schema(
+                    {vol.Required(CONF_PAIRING_CODE): _pairing_code_selector()}
+                ),
+                errors=errors,
+                description_placeholders=_translation_url_placeholders(),
+            )
+
+        data_updates: dict[str, Any] = {
+            CONF_BRIDGE_TOKEN: bridge_token,
+            CONF_TRANSPORT: TRANSPORT_OUTBOUND,
+        }
+        if bridge_id:
+            data_updates[CONF_BRIDGE_ID] = bridge_id
+
+        return self.async_update_reload_and_abort(
+            self._get_reauth_entry(),
+            data_updates=data_updates,
         )
 
     @staticmethod
